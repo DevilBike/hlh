@@ -22,15 +22,27 @@ public sealed unsafe class BmrRsrCombatController : ICombatController
     {
         Plugin.TargetManager.Target = mob;
         // RSR switches itself off on zone change, so (re)send once per engage, never per frame.
-        TurnOn();
+        TurnOn(restartRotation: false);
         DebugLog.Write($"ENGAGE {mob.Name} hp {mob.CurrentHp}/{mob.MaxHp}");
         Pull(mob);
         ResetWatch(mob);
     }
 
-    private static void TurnOn()
+    // "/rotation auto" while RSR is already in auto mode cycles its targeting type
+    // (Big -> Low HP -> Small...), so only send it when RSR is likely off: first fight since
+    // Start, after a zone change (RSR turns itself off there), or as "off" then "auto" from the
+    // watchdog, which turns it on fresh without advancing the type.
+    private uint rotationTerritory = uint.MaxValue;
+
+    private void TurnOn(bool restartRotation)
     {
-        Plugin.CommandManager.ProcessCommand("/rotation auto");
+        var terr = Plugin.ClientState.TerritoryType;
+        if (restartRotation || terr != rotationTerritory)
+        {
+            Plugin.CommandManager.ProcessCommand("/rotation off");
+            Plugin.CommandManager.ProcessCommand("/rotation auto");
+        }
+        rotationTerritory = terr;
         Plugin.CommandManager.ProcessCommand("/bmrai on");
     }
 
@@ -72,7 +84,7 @@ public sealed unsafe class BmrRsrCombatController : ICombatController
         var dist = me == null ? -1f : System.Numerics.Vector3.Distance(me.Position, target.Position);
         DebugLog.Write($"ROTATION stalled on {target.Name} (hp {target.CurrentHp}/{target.MaxHp}, dist {dist:F1}, target={(Plugin.TargetManager.Target?.Name.TextValue ?? "none")}), re-enabling");
         Plugin.TargetManager.Target = target;
-        TurnOn();
+        TurnOn(restartRotation: true);
         Attack(target);
     }
 
@@ -133,6 +145,7 @@ public sealed unsafe class BmrRsrCombatController : ICombatController
 
     public void Disengage()
     {
+        rotationTerritory = uint.MaxValue;
         Plugin.CommandManager.ProcessCommand("/rotation off");
         Plugin.CommandManager.ProcessCommand("/bmrai off");
     }
