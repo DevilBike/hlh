@@ -77,6 +77,8 @@ public interface ICombatController
     void Engage(IBattleNpc mob);
     /// <summary>Start the fight on a passive mob (e.g. auto-attack). Safe to call again if the pull didn't land.</summary>
     void Pull(IBattleNpc mob);
+    /// <summary>Hit the mob now, even mid-combat (switching to a passive mob after an add dies).</summary>
+    void Attack(IBattleNpc mob);
     /// <summary>Called every frame while in combat: re-enables the rotation if it has stopped acting.</summary>
     void KeepAlive(IBattleNpc? mob);
     void Disengage();
