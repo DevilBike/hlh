@@ -379,7 +379,23 @@ public sealed class HuntEngine
         if (combat.InCombat)
         {
             // Keep the hunt target selected; BMR/RSR do the rest.
-            if (mob != null && !mob.IsDead && Plugin.TargetManager.Target == null) Plugin.TargetManager.Target = mob;
+            // When the current target dies (e.g. a FATE mob that jumped us), the game leaves the
+            // corpse selected and RSR sits idle. Pick the next live enemy: whatever is hitting
+            // us first, otherwise our hunt target.
+            var cur = Plugin.TargetManager.Target as IBattleNpc;
+            if (cur == null || cur.IsDead || cur.CurrentHp == 0 || !cur.IsTargetable)
+            {
+                var next = scanner.FindAttacker(AttackerRange)
+                           ?? (mob != null && !mob.IsDead && mob.IsTargetable ? mob : null);
+                if (next != null && next.GameObjectId != cur?.GameObjectId)
+                {
+                    DebugLog.Write($"RETARGET {(cur == null ? "none" : cur.Name + " (dead)")} -> {next.Name}");
+                    Plugin.TargetManager.Target = next;
+                    if (next == mob && Vector3.Distance(Plugin.ObjectTable.LocalPlayer!.Position, mob.Position) - mob.HitboxRadius > EngageRange + 1f)
+                        travel.MoveTo(mob.Position, allowMount: false, exactHeight: true);
+                    combat.Attack(next);
+                }
+            }
             combat.KeepAlive(mob);
             return;
         }

@@ -55,7 +55,8 @@ public sealed unsafe class BmrRsrCombatController : ICombatController
         var now = DateTime.UtcNow;
         var me = Plugin.ObjectTable.LocalPlayer;
         // Fight whatever is actually hitting us if our hunt target isn't selectable any more.
-        var target = Plugin.TargetManager.Target as IBattleNpc ?? mob;
+        var target = Plugin.TargetManager.Target as IBattleNpc;
+        if (target == null || target.IsDead || target.CurrentHp == 0) target = mob;
         if (target == null || target.IsDead) { ResetWatch(null); return; }
         if (target.GameObjectId != watchedId) { ResetWatch(target); return; }
         if (target.CurrentHp < watchedHp || Plugin.Condition[ConditionFlag.Casting])
@@ -72,6 +73,7 @@ public sealed unsafe class BmrRsrCombatController : ICombatController
         DebugLog.Write($"ROTATION stalled on {target.Name} (hp {target.CurrentHp}/{target.MaxHp}, dist {dist:F1}, target={(Plugin.TargetManager.Target?.Name.TextValue ?? "none")}), re-enabling");
         Plugin.TargetManager.Target = target;
         TurnOn();
+        Attack(target);
     }
 
     // Level-1 opener per base class (jobs use their parent class). RSR won't open on passive mobs.
@@ -91,6 +93,15 @@ public sealed unsafe class BmrRsrCombatController : ICombatController
     public void Pull(IBattleNpc mob)
     {
         if (InCombat) return;
+        Attack(mob);
+    }
+
+    /// <summary>
+    /// Open on the mob even while in combat: RSR's auto mode only picks mobs that are already
+    /// fighting us, so a passive hunt target left after an add dies needs the first hit from us.
+    /// </summary>
+    public void Attack(IBattleNpc mob)
+    {
         Plugin.TargetManager.Target = mob;
         var am = ActionManager.Instance();
         if (am == null) return;
